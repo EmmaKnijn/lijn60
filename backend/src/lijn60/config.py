@@ -21,6 +21,9 @@ class Settings(BaseSettings):
 
     gtfs_static_url: str = "https://gtfs.ovapi.nl/nl/gtfs-nl.zip"
     gtfs_rt_url: str = "https://gtfs.ovapi.nl/nl/tripUpdates.pb"
+    user_agent: str = (
+        "lijn60-tracker/0.1.0 (+https://60.knijn.one; https://github.com/EmmaKnijn/lijn60)"
+    )
 
     rt_poll_interval_s: int = 30
     static_refresh_interval_s: int = 21600  # 6 hours (conditional via ETag/Last-Modified)

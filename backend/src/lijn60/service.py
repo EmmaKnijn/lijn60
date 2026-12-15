@@ -238,6 +238,7 @@ class Poller:
         async with httpx.AsyncClient(
             timeout=self.settings.http_timeout_s,
             follow_redirects=True,
+            headers={"User-Agent": self.settings.user_agent},
         ) as client:
             while not self._stop_event.is_set():
                 now_mono = time.monotonic()
