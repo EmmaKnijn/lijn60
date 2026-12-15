@@ -1,6 +1,6 @@
 services:
   backend:
-    image: ghcr.io/${GHCR_REPO:-owner/lijn60}/backend:${IMAGE_TAG:-latest}
+    image: ghcr.io/${GHCR_REPO:-emmaknijn/lijn60}/backend:${IMAGE_TAG:-latest}
     build:
       context: ./backend
     env_file:
@@ -23,7 +23,7 @@ services:
     restart: unless-stopped
 
   frontend:
-    image: ghcr.io/${GHCR_REPO:-owner/lijn60}/frontend:${IMAGE_TAG:-latest}
+    image: ghcr.io/${GHCR_REPO:-emmaknijn/lijn60}/frontend:${IMAGE_TAG:-latest}
     build:
       context: ./frontend
       target: prod
