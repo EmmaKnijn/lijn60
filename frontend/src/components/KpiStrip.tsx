@@ -58,7 +58,7 @@ export function KpiStrip({ stats }: KpiStripProps) {
           {formatDelay(stats.avgDelayS, { zeroAsOnTime: true })}
         </div>
         <p className="mt-2 text-xs text-slate-500">
-          Gem. piekvertraging over 4 kernhaltes
+          Gem. piekafwijking over alle haltes
         </p>
       </div>
 

@@ -29,6 +29,8 @@ export interface TripSummary {
   scheduled_end: string;
   status: TripStatus;
   key_stops: KeyStopsSummary;
+  earliest_stop?: StopDelay | null;
+  latest_stop?: StopDelay | null;
 }
 
 export interface DaySummary {

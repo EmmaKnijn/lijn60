@@ -31,6 +31,8 @@ class TripSummary(BaseModel):
     scheduled_end: str  # ISO-8601 in Europe/Amsterdam
     status: TripStatus
     key_stops: KeyStopsSummary
+    earliest_stop: StopDelay | None = None
+    latest_stop: StopDelay | None = None
 
 
 class DaySummary(BaseModel):

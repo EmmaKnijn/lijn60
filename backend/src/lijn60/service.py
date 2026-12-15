@@ -102,6 +102,32 @@ def _build_key_stops(stops: list[TripStopRow], settings: Settings) -> KeyStopsSu
     )
 
 
+def _find_extreme_stops(
+    stops: list[TripStopRow],
+) -> tuple[StopDelay | None, StopDelay | None]:
+    """Return (earliest_stop, latest_stop) by raw delay_s across all stops of the trip."""
+    if not stops:
+        return None, None
+    max_seq = stops[-1].stop_sequence
+    earliest: TripStopRow | None = None
+    latest: TripStopRow | None = None
+    for stop in stops:
+        if stop.delay_s is None:
+            continue
+        if earliest is None or stop.delay_s < earliest.delay_s:  # type: ignore[operator]
+            earliest = stop
+        if latest is None or stop.delay_s > latest.delay_s:  # type: ignore[operator]
+            latest = stop
+    return (
+        _stop_row_to_model(earliest, is_final=(earliest.stop_sequence == max_seq))
+        if earliest is not None
+        else None,
+        _stop_row_to_model(latest, is_final=(latest.stop_sequence == max_seq))
+        if latest is not None
+        else None,
+    )
+
+
 def get_days_response(
     db: Database,
     settings: Settings,
@@ -122,6 +148,7 @@ def get_days_response(
             scheduled_end_ts=trip.scheduled_end_ts,
             now_ts=ts,
         )
+        earliest_stop, latest_stop = _find_extreme_stops(stops)
         summary = TripSummary(
             trip_id=trip.trip_id,
             direction_id=trip.direction_id,
@@ -130,6 +157,8 @@ def get_days_response(
             scheduled_end=format_amsterdam_iso(trip.scheduled_end_ts),
             status=status,
             key_stops=_build_key_stops(stops, settings),
+            earliest_stop=earliest_stop,
+            latest_stop=latest_stop,
         )
         by_date.setdefault(trip.service_date, []).append(summary)
 

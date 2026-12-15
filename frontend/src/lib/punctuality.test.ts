@@ -154,6 +154,25 @@ describe('classifyTrip', () => {
     expect(inProgress.worstStopKey).toBe('haverterstraat');
   });
 
+  it('evaluates observed trips across ALL stops via earliest_stop/latest_stop, not only key_stops', () => {
+    const trip: TripSummary = {
+      ...makeTrip('t-waldfeucht', 'observed', {
+        start: 20,
+        marisheem: -17,
+        haverterstraat: -53,
+        end: -48,
+      }),
+      earliest_stop: makeStop('Echterbosch, Waldfeuchterbaan 64', 13, -123),
+      latest_stop: makeStop('Peij, Bosstraat', 2, 35),
+    };
+    const classified = classifyTrip(trip);
+    expect(classified.evaluated).toBe(true);
+    expect(classified.category).toBe('early');
+    expect(classified.maxDelayS).toBe(-123);
+    expect(classified.worstStop?.stop_name).toBe('Echterbosch, Waldfeuchterbaan 64');
+    expect(classified.worstStopKey).toBeNull();
+  });
+
   it('treats observed trips with all-null delays as not evaluated (no_data)', () => {
     const observedNoDelay = classifyTrip(makeTrip('t5', 'observed', { start: null }));
     expect(observedNoDelay.evaluated).toBe(false);

@@ -206,9 +206,33 @@ export function classifyTrip(trip: TripSummary): ClassifiedTrip {
     };
   }
 
-  // observed or in_progress
-  const { maxDelayS, worstStopKey, worstStop } = getMaxKeyStopDelay(trip.key_stops);
-  if (maxDelayS === null) {
+  // observed or in_progress: consider ALL stops via earliest_stop & latest_stop
+  // (falling back to key_stops if the backend hasn't populated extremes)
+  const keyResult = getMaxKeyStopDelay(trip.key_stops);
+  let worstDelayS = keyResult.maxDelayS;
+  let worstStopKey: KeyStopKey | null = keyResult.worstStopKey;
+  let worstStop: StopDelay | null = keyResult.worstStop;
+
+  const extraStops = [trip.earliest_stop, trip.latest_stop].filter(
+    (s): s is StopDelay => Boolean(s && s.delay_s !== null && s.delay_s !== undefined),
+  );
+  for (const stop of extraStops) {
+    if (
+      stop.delay_s !== null &&
+      (worstDelayS === null || isDelayWorse(stop.delay_s, worstDelayS))
+    ) {
+      worstDelayS = stop.delay_s;
+      worstStop = stop;
+      // Match to a key stop if it happens to be one of the 4 key stops
+      const matchedKey =
+        KEY_STOP_ORDER.find(
+          (k) => trip.key_stops[k]?.stop_sequence === stop.stop_sequence,
+        ) ?? null;
+      worstStopKey = matchedKey;
+    }
+  }
+
+  if (worstDelayS === null) {
     return {
       trip,
       category: 'no_data',
@@ -221,9 +245,9 @@ export function classifyTrip(trip: TripSummary): ClassifiedTrip {
 
   return {
     trip,
-    category: classifyDelaySeconds(maxDelayS),
+    category: classifyDelaySeconds(worstDelayS),
     evaluated: true,
-    maxDelayS,
+    maxDelayS: worstDelayS,
     worstStopKey,
     worstStop,
   };
