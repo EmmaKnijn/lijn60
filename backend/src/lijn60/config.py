@@ -25,7 +25,7 @@ class Settings(BaseSettings):
         "lijn60-tracker/0.1.0 (+https://60.knijn.one; https://github.com/EmmaKnijn/lijn60)"
     )
 
-    rt_poll_interval_s: int = 30
+    rt_poll_interval_s: int = 120
     static_refresh_interval_s: int = 21600  # 6 hours (conditional via ETag/Last-Modified)
     http_timeout_s: float = 60.0
 

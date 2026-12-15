@@ -41,7 +41,8 @@ Optional `.env` or `backend/.env` files are loaded by `docker-compose.yml` when 
 | `LIJN60_CORS_ORIGINS` | `*` | Comma-separated allowed CORS origins, or `*`. |
 | `LIJN60_GTFS_STATIC_URL` | `https://gtfs.ovapi.nl/nl/gtfs-nl.zip` | GTFS static feed URL. |
 | `LIJN60_GTFS_RT_URL` | `https://gtfs.ovapi.nl/nl/tripUpdates.pb` | GTFS-RT `TripUpdate` feed URL. |
-| `LIJN60_RT_POLL_INTERVAL_S` | `30` | Real-time feed polling interval in seconds. |
+| `LIJN60_USER_AGENT` | `lijn60-tracker/0.1.0 (+https://60.knijn.one; https://github.com/EmmaKnijn/lijn60)` | `User-Agent` header sent to OVapi. |
+| `LIJN60_RT_POLL_INTERVAL_S` | `120` | Real-time feed polling interval in seconds. |
 | `LIJN60_STATIC_REFRESH_INTERVAL_S` | `21600` | Static schedule refresh interval in seconds. |
 | `LIJN60_ENABLE_POLLER` | `true` | Set to `false` to disable background polling (read-only API). |
 | `LIJN60_LOG_LEVEL` | `INFO` | Logging level. |
