@@ -1,0 +1,37 @@
+@import "tailwindcss";
+
+@layer base {
+  body {
+    font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  }
+}
+
+.hazard-stripe {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    #f59e0b 0px,
+    #f59e0b 10px,
+    #0f172a 10px,
+    #0f172a 20px
+  );
+}
+
+.hazard-stripe-red {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    #dc2626 0px,
+    #dc2626 10px,
+    #0f172a 10px,
+    #0f172a 20px
+  );
+}
+
+.board-card {
+  border: 2px solid #0f172a;
+  box-shadow: 4px 4px 0px #0f172a;
+}
+
+.board-card-sm {
+  border: 2px solid #0f172a;
+  box-shadow: 2px 2px 0px #0f172a;
+}

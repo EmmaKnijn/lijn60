@@ -1,0 +1,38 @@
+services:
+  backend:
+    image: ghcr.io/${GHCR_REPO:-owner/lijn60}/backend:${IMAGE_TAG:-latest}
+    build:
+      context: ./backend
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      LIJN60_DB_PATH: /data/lijn60.db
+      LIJN60_CORS_ORIGINS: ${LIJN60_CORS_ORIGINS:-*}
+      LIJN60_LOG_LEVEL: ${LIJN60_LOG_LEVEL:-INFO}
+    expose:
+      - "8000"
+    volumes:
+      - lijn60_data:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    restart: unless-stopped
+
+  frontend:
+    image: ghcr.io/${GHCR_REPO:-owner/lijn60}/frontend:${IMAGE_TAG:-latest}
+    build:
+      context: ./frontend
+      target: prod
+    ports:
+      - "${PORT:-80}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  lijn60_data:

@@ -1,0 +1,184 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { DaySummary } from './types/api';
+import { fetchDays } from './lib/api';
+import type { PeriodMode } from './lib/dates';
+import {
+  getPeriodRange,
+  getTodayAmsterdam,
+  shiftAnchorDate,
+} from './lib/dates';
+import { aggregateDays } from './lib/punctuality';
+import { Header } from './components/Header';
+import { PeriodControls } from './components/PeriodControls';
+import { KpiStrip } from './components/KpiStrip';
+import { WorstTripCard } from './components/WorstTripCard';
+import { DayView } from './components/DayView';
+import { PeriodBreakdown } from './components/PeriodBreakdown';
+import { StopDetailDrawer } from './components/StopDetailDrawer';
+import { EmptyState, ErrorBanner, LoadingSkeleton } from './components/EmptyState';
+
+export function App() {
+  const todayStr = useMemo(() => getTodayAmsterdam(), []);
+  const [mode, setMode] = useState<PeriodMode>('day');
+  const [anchorDate, setAnchorDate] = useState<string>(todayStr);
+  const [days, setDays] = useState<DaySummary[]>([]);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [error, setError] = useState<string | null>(null);
+  const [reloadNonce, setReloadNonce] = useState(0);
+
+  const [drawerState, setDrawerState] = useState<{
+    date: string | null;
+    tripId: string | null;
+  }>({ date: null, tripId: null });
+
+  const range = useMemo(() => getPeriodRange(mode, anchorDate), [mode, anchorDate]);
+
+  const isCurrentPeriod = useMemo(() => {
+    return todayStr >= range.from && todayStr <= range.to;
+  }, [range.from, range.to, todayStr]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setLoading(true);
+    setError(null);
+
+    fetchDays(range.from, range.to, controller.signal)
+      .then((res) => {
+        setDays(res.days ?? []);
+      })
+      .catch((err: unknown) => {
+        if ((err as Error).name === 'AbortError') return;
+        setError(err instanceof Error ? err.message : 'Onbekende fout bij laden');
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+
+    return () => controller.abort();
+  }, [range.from, range.to, reloadNonce]);
+
+  const stats = useMemo(() => aggregateDays(days), [days]);
+
+  const activeDay = useMemo(() => {
+    if (mode !== 'day') return undefined;
+    return days.find((d) => d.date === anchorDate);
+  }, [days, mode, anchorDate]);
+
+  const handlePrev = useCallback(() => {
+    setAnchorDate((prev) => shiftAnchorDate(mode, prev, -1));
+  }, [mode]);
+
+  const handleNext = useCallback(() => {
+    setAnchorDate((prev) => shiftAnchorDate(mode, prev, 1));
+  }, [mode]);
+
+  const handleToday = useCallback(() => {
+    setAnchorDate(todayStr);
+  }, [todayStr]);
+
+  const handleSelectDay = useCallback((date: string) => {
+    setAnchorDate(date);
+    setMode('day');
+  }, []);
+
+  const handleInspectTrip = useCallback((date: string, tripId: string) => {
+    setDrawerState({ date, tripId });
+  }, []);
+
+  const handleInspectDayStops = useCallback((date: string) => {
+    setDrawerState({ date, tripId: null });
+  }, []);
+
+  const handleCloseDrawer = useCallback(() => {
+    setDrawerState({ date: null, tripId: null });
+  }, []);
+
+  const hasAnyTrips = stats.totalTrips > 0;
+
+  return (
+    <div className="min-h-screen flex flex-col">
+      <Header
+        verdict={stats.verdict}
+        onTimePct={stats.onTimePct}
+        periodLabel={range.label}
+      />
+
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 lg:px-8 space-y-6">
+        <PeriodControls
+          mode={mode}
+          range={range}
+          isCurrentPeriod={isCurrentPeriod}
+          onModeChange={setMode}
+          onPrev={handlePrev}
+          onNext={handleNext}
+          onToday={handleToday}
+        />
+
+        {error && (
+          <ErrorBanner
+            message={error}
+            onRetry={() => setReloadNonce((n) => n + 1)}
+          />
+        )}
+
+        {loading ? (
+          <LoadingSkeleton />
+        ) : !error && !hasAnyTrips ? (
+          <EmptyState
+            showTodayButton={!isCurrentPeriod}
+            onJumpToday={handleToday}
+          />
+        ) : (
+          <>
+            <KpiStrip stats={stats} />
+
+            <WorstTripCard
+              worstTrip={stats.worstTrip}
+              periodLabel={range.label}
+              onInspectTrip={handleInspectTrip}
+            />
+
+            {mode === 'day' ? (
+              <DayView
+                date={anchorDate}
+                day={activeDay}
+                onInspectTrip={handleInspectTrip}
+              />
+            ) : (
+              <PeriodBreakdown
+                mode={mode}
+                range={range}
+                days={days}
+                todayStr={todayStr}
+                onSelectDay={handleSelectDay}
+                onInspectDayStops={handleInspectDayStops}
+              />
+            )}
+          </>
+        )}
+      </main>
+
+      <footer className="border-t-2 border-slate-950 bg-white mt-12">
+        <div className="mx-auto max-w-6xl px-4 py-5 sm:px-6 lg:px-8 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between text-xs text-slate-600">
+          <p className="font-semibold text-slate-800">
+            Arriva Limburg Lijn 60 · Echt Station ↔ Maria Hoop
+          </p>
+          <p>
+            OV-norm: <strong className="text-emerald-700">Op tijd</strong> (-1m t/m +3m) ·{' '}
+            <strong className="text-amber-700">Licht vertraagd</strong> (+3–5m) ·{' '}
+            <strong className="text-red-700">Te laat</strong> (&gt;5m). Geplande ritten &amp;
+            ritten zonder data tellen niet mee.
+          </p>
+        </div>
+      </footer>
+
+      <StopDetailDrawer
+        date={drawerState.date}
+        initialTripId={drawerState.tripId}
+        onClose={handleCloseDrawer}
+      />
+    </div>
+  );
+}
+
+export default App;

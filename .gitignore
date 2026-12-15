@@ -1,0 +1,14 @@
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+node_modules/
+.pytest_cache/
+data/
+*.db
+*.db-wal
+*.db-shm
+.env
+dist/
+build/
+*.egg-info/
