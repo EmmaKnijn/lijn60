@@ -56,9 +56,9 @@ export function DelayPill({ delayS, skipped, highlight }: DelayPillProps) {
   const cat = classifyDelaySeconds(delayS);
   const colorMap = {
     on_time: 'bg-emerald-50 text-emerald-800 border-emerald-300',
-    slight_delay: 'bg-amber-50 text-amber-900 border-amber-400',
+    slight_delay: 'bg-amber-50 text-amber-900 border-amber-400 font-bold',
     late: 'bg-red-100 text-red-900 border-red-500 font-extrabold',
-    early: 'bg-sky-50 text-sky-800 border-sky-300',
+    early: 'bg-sky-100 text-sky-950 border-sky-600 font-extrabold',
   };
 
   return (

@@ -7,6 +7,7 @@ import {
   formatDelay,
   getMaxKeyStopDelay,
   getVerdict,
+  getWorstStopDelay,
 } from './punctuality';
 
 function makeStop(
@@ -91,12 +92,31 @@ describe('getMaxKeyStopDelay', () => {
     expect(res.worstStop?.stop_name).toBe('Haverterstraat');
   });
 
-  it('handles negative delays correctly when all stops are early', () => {
+  it('picks the most early stop when all stops are early', () => {
     const res = getMaxKeyStopDelay(
       makeKeyStops({ start: -120, haverterstraat: -90, marisheem: -75, end: -100 }),
     );
-    expect(res.maxDelayS).toBe(-75);
-    expect(res.worstStopKey).toBe('marisheem');
+    expect(res.maxDelayS).toBe(-120);
+    expect(res.worstStopKey).toBe('start');
+  });
+
+  it('picks an early violation (< -60s) over a small on-time positive delay', () => {
+    const res = getMaxKeyStopDelay(
+      makeKeyStops({ start: 20, marisheem: -17, haverterstraat: -53, end: -62 }),
+    );
+    expect(res.maxDelayS).toBe(-62);
+    expect(res.worstStopKey).toBe('end');
+  });
+
+  it('picks -123s early stop over +10s on-time stop in full stop list', () => {
+    const worst = getWorstStopDelay([
+      makeStop('Echt, Station Echt', 1, 10),
+      makeStop('Peij, Bosstraat', 2, 35),
+      makeStop('Echterbosch, Waldfeuchterbaan 64', 13, -123),
+      makeStop('Maria Hoop, Hofje', 19, -62),
+    ]);
+    expect(worst?.delay_s).toBe(-123);
+    expect(worst?.stop_sequence).toBe(13);
   });
 
   it('returns null when all key stops are missing or null', () => {
@@ -199,6 +219,27 @@ describe('aggregateDays & worstTrip selection', () => {
     expect(stats.worstTrip?.trip.trip_id).toBe('cancel-2');
     expect(stats.worstTrip?.date).toBe('2026-12-15');
     expect(stats.worstTrip?.totalCanceledInPeriod).toBe(2);
+  });
+
+  it('ranks an early (< -60s) trip as worse than an on-time (+10s) trip', () => {
+    const days: DaySummary[] = [
+      {
+        date: '2026-12-15',
+        trips: [
+          makeTrip('on-time-trip', 'observed', { start: 10, end: 5 }, '2026-12-15T20:51:00+01:00'),
+          makeTrip('early-trip', 'in_progress', { start: 10, end: -123 }, '2026-12-15T21:51:00+01:00'),
+        ],
+      },
+    ];
+
+    const stats = aggregateDays(days);
+    expect(stats.onTimeCount).toBe(1);
+    expect(stats.earlyCount).toBe(1);
+    expect(stats.onTimePct).toBeCloseTo(50);
+    expect(stats.worstTrip?.trip.trip_id).toBe('early-trip');
+    expect(stats.worstTrip?.category).toBe('early');
+    expect(stats.worstTrip?.maxDelayS).toBe(-123);
+    expect(stats.worstTrip?.worstStopKey).toBe('end');
   });
 
   it('handles empty days gracefully', () => {

@@ -6,6 +6,7 @@ import {
   classifyDelaySeconds,
   formatTimeHM,
   getDirectionLabel,
+  getWorstStopDelay,
 } from '../lib/punctuality';
 import { DelayPill, StatusBadge } from './StatusBadge';
 
@@ -20,14 +21,9 @@ function getTripDetailCategory(trip: TripDetail) {
   if (trip.status === 'no_data') return 'no_data' as const;
   if (trip.status === 'canceled') return 'canceled' as const;
 
-  let maxDelay: number | null = null;
-  for (const s of trip.stops) {
-    if (s.delay_s !== null && (maxDelay === null || s.delay_s > maxDelay)) {
-      maxDelay = s.delay_s;
-    }
-  }
-  if (maxDelay === null) return 'no_data' as const;
-  return classifyDelaySeconds(maxDelay);
+  const worst = getWorstStopDelay(trip.stops);
+  if (!worst || worst.delay_s === null) return 'no_data' as const;
+  return classifyDelaySeconds(worst.delay_s);
 }
 
 export function StopDetailDrawer({
@@ -184,60 +180,71 @@ export function StopDetailDrawer({
 
                   {/* Stop-by-stop vertical transit line */}
                   <ol className="mt-4 space-y-0">
-                    {[...activeTrip.stops]
-                      .sort((a, b) => a.stop_sequence - b.stop_sequence)
-                      .map((stop, idx, arr) => {
-                        const isFirst = idx === 0;
-                        const isLast = idx === arr.length - 1;
-                        return (
-                          <li
-                            key={`${stop.stop_id}-${stop.stop_sequence}`}
-                            className="relative flex items-center justify-between gap-3 py-2.5 pl-7"
-                          >
-                            {/* Vertical route line */}
-                            {!isLast && (
+                    {(() => {
+                      const worstStop = getWorstStopDelay(activeTrip.stops);
+                      const worstIsOutOfWindow =
+                        worstStop?.delay_s !== null &&
+                        worstStop?.delay_s !== undefined &&
+                        classifyDelaySeconds(worstStop.delay_s) !== 'on_time';
+                      return [...activeTrip.stops]
+                        .sort((a, b) => a.stop_sequence - b.stop_sequence)
+                        .map((stop, idx, arr) => {
+                          const isFirst = idx === 0;
+                          const isLast = idx === arr.length - 1;
+                          const isWorstStop =
+                            worstIsOutOfWindow &&
+                            worstStop?.stop_sequence === stop.stop_sequence;
+                          return (
+                            <li
+                              key={`${stop.stop_id}-${stop.stop_sequence}`}
+                              className="relative flex items-center justify-between gap-3 py-2.5 pl-7"
+                            >
+                              {/* Vertical route line */}
+                              {!isLast && (
+                                <span
+                                  className="absolute left-[9px] top-6 bottom-[-10px] w-0.5 bg-slate-950"
+                                  aria-hidden="true"
+                                />
+                              )}
+                              {/* Route dot */}
                               <span
-                                className="absolute left-[9px] top-6 bottom-[-10px] w-0.5 bg-slate-950"
+                                className={`absolute left-1 top-3.5 h-3.5 w-3.5 rounded-full border-2 border-slate-950 ${
+                                  stop.skipped
+                                    ? 'bg-red-600'
+                                    : isFirst || isLast
+                                      ? 'bg-teal-400'
+                                      : 'bg-white'
+                                }`}
                                 aria-hidden="true"
                               />
-                            )}
-                            {/* Route dot */}
-                            <span
-                              className={`absolute left-1 top-3.5 h-3.5 w-3.5 rounded-full border-2 border-slate-950 ${
-                                stop.skipped
-                                  ? 'bg-red-600'
-                                  : isFirst || isLast
-                                    ? 'bg-teal-400'
-                                    : 'bg-white'
-                              }`}
-                              aria-hidden="true"
-                            />
 
-                            <div className="min-w-0">
-                              <div
-                                className={`truncate text-sm ${
-                                  isFirst || isLast
-                                    ? 'font-black text-slate-950'
-                                    : 'font-semibold text-slate-800'
-                                } ${stop.skipped ? 'line-through text-slate-400' : ''}`}
-                              >
-                                {stop.stop_name}
+                              <div className="min-w-0">
+                                <div
+                                  className={`truncate text-sm ${
+                                    isFirst || isLast
+                                      ? 'font-black text-slate-950'
+                                      : 'font-semibold text-slate-800'
+                                  } ${stop.skipped ? 'line-through text-slate-400' : ''}`}
+                                >
+                                  {stop.stop_name}
+                                </div>
+                                <div className="font-mono text-[11px] text-slate-500 tabular-nums">
+                                  Halte #{stop.stop_sequence} · gepland{' '}
+                                  {formatTimeHM(stop.scheduled_time)}
+                                </div>
                               </div>
-                              <div className="font-mono text-[11px] text-slate-500 tabular-nums">
-                                Halte #{stop.stop_sequence} · gepland{' '}
-                                {formatTimeHM(stop.scheduled_time)}
-                              </div>
-                            </div>
 
-                            <div className="shrink-0">
-                              <DelayPill
-                                delayS={stop.delay_s}
-                                skipped={stop.skipped}
-                              />
-                            </div>
-                          </li>
-                        );
-                      })}
+                              <div className="shrink-0">
+                                <DelayPill
+                                  delayS={stop.delay_s}
+                                  skipped={stop.skipped}
+                                  highlight={isWorstStop}
+                                />
+                              </div>
+                            </li>
+                          );
+                        });
+                    })()}
                   </ol>
                 </div>
               )}

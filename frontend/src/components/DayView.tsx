@@ -210,7 +210,9 @@ export function DayView({ date, day, onInspectTrip }: DayViewProps) {
                       const stop = trip.key_stops[key];
                       const isWorst =
                         c.worstStopKey === key &&
-                        (c.category === 'late' || c.category === 'slight_delay');
+                        (c.category === 'late' ||
+                          c.category === 'slight_delay' ||
+                          c.category === 'early');
                       return (
                         <td key={key} className="px-3 py-3 text-right">
                           <DelayPill

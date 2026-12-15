@@ -50,7 +50,9 @@ export function KpiStrip({ stats }: KpiStripProps) {
               ? 'text-red-600'
               : stats.avgDelayS !== null && stats.avgDelayS > 180
                 ? 'text-amber-600'
-                : 'text-slate-950'
+                : stats.avgDelayS !== null && stats.avgDelayS < -60
+                  ? 'text-sky-600'
+                  : 'text-slate-950'
           }`}
         >
           {formatDelay(stats.avgDelayS, { zeroAsOnTime: true })}

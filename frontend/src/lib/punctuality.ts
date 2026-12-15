@@ -86,7 +86,55 @@ export function isEvaluatedStatus(status: TripStatus): boolean {
 }
 
 /**
- * Computes the maximum non-null delay_s across the 4 key stops.
+ * Computes how many seconds a delay falls outside the Dutch OV on-time window [-60s, +180s].
+ * - delay > 180s  => delay - 180 (late violation)
+ * - delay < -60s  => -60 - delay (early violation)
+ * - otherwise     => 0 (within on-time window)
+ */
+export function getDelayViolationSeconds(delayS: number): number {
+  if (delayS > 180) return delayS - 180;
+  if (delayS < -60) return -60 - delayS;
+  return 0;
+}
+
+/**
+ * Returns true if candidateDelayS is strictly worse than currentDelayS.
+ * 1. Larger out-of-window violation (outside [-60s, +180s]) always wins,
+ *    so early departures (< -60s) beat small on-time positive delays (e.g. +10s).
+ * 2. Tie-breaker: larger absolute deviation from 0.
+ * 3. Tie-breaker: positive delay over negative delay of equal magnitude.
+ */
+export function isDelayWorse(candidateDelayS: number, currentDelayS: number): boolean {
+  const candViol = getDelayViolationSeconds(candidateDelayS);
+  const currViol = getDelayViolationSeconds(currentDelayS);
+  if (candViol !== currViol) return candViol > currViol;
+
+  const candAbs = Math.abs(candidateDelayS);
+  const currAbs = Math.abs(currentDelayS);
+  if (candAbs !== currAbs) return candAbs > currAbs;
+
+  return candidateDelayS > currentDelayS;
+}
+
+/**
+ * Finds the stop with the worst deviation from schedule across an arbitrary stop list.
+ */
+export function getWorstStopDelay(stops: StopDelay[]): StopDelay | null {
+  let worst: StopDelay | null = null;
+  for (const stop of stops) {
+    if (stop.delay_s === null || stop.delay_s === undefined) {
+      continue;
+    }
+    if (worst === null || worst.delay_s === null || isDelayWorse(stop.delay_s, worst.delay_s)) {
+      worst = stop;
+    }
+  }
+  return worst;
+}
+
+/**
+ * Computes the worst deviation delay_s across the 4 key stops
+ * (accounting for both late > +180s and early < -60s violations).
  */
 export function getMaxKeyStopDelay(keyStops: KeyStopsSummary): MaxKeyStopDelay {
   let maxDelayS: number | null = null;
@@ -98,7 +146,7 @@ export function getMaxKeyStopDelay(keyStops: KeyStopsSummary): MaxKeyStopDelay {
     if (!stop || stop.delay_s === null || stop.delay_s === undefined) {
       continue;
     }
-    if (maxDelayS === null || stop.delay_s > maxDelayS) {
+    if (maxDelayS === null || isDelayWorse(stop.delay_s, maxDelayS)) {
       maxDelayS = stop.delay_s;
       worstStopKey = key;
       worstStop = stop;
@@ -281,7 +329,8 @@ export function aggregateDays(days: DaySummary[]): PeriodStats {
 
         if (
           !highestDelay ||
-          classified.maxDelayS > (highestDelay.classified.maxDelayS ?? -Infinity) ||
+          highestDelay.classified.maxDelayS === null ||
+          isDelayWorse(classified.maxDelayS, highestDelay.classified.maxDelayS) ||
           (classified.maxDelayS === highestDelay.classified.maxDelayS &&
             trip.scheduled_start > highestDelay.classified.trip.scheduled_start)
         ) {

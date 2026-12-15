@@ -25,7 +25,8 @@ export function WorstTripCard({
   const isCanceled = worstTrip.category === 'canceled';
   const isLate = worstTrip.category === 'late';
   const isSlight = worstTrip.category === 'slight_delay';
-  const isClean = worstTrip.category === 'on_time' || worstTrip.category === 'early';
+  const isEarly = worstTrip.category === 'early';
+  const isClean = worstTrip.category === 'on_time';
 
   const stripeClass = isCanceled || isLate ? 'hazard-stripe-red' : 'hazard-stripe';
   const accentText = isCanceled
@@ -34,7 +35,9 @@ export function WorstTripCard({
       ? 'text-red-400'
       : isSlight
         ? 'text-amber-300'
-        : 'text-emerald-300';
+        : isEarly
+          ? 'text-sky-300'
+          : 'text-emerald-300';
 
   const headline = isCanceled
     ? 'UITGEVALLEN'
@@ -46,7 +49,9 @@ export function WorstTripCard({
       ? 'Slechtste rit · Alarmfase rood'
       : isLate
         ? 'Slechtste rit · Schaamhoek'
-        : 'Slechtste rit · Net te laat';
+        : isEarly
+          ? 'Slechtste rit · Te vroeg vertrokken'
+          : 'Slechtste rit · Net te laat';
 
   const stopLabel = worstTrip.worstStop
     ? worstTrip.worstStop.stop_name
@@ -107,6 +112,11 @@ export function WorstTripCard({
                 <span>
                   Ergste punt:{' '}
                   <strong className="text-amber-300">{stopLabel}</strong>
+                </span>
+              )}
+              {isEarly && (
+                <span className="text-sky-300">
+                  Te vroeg weggereden — rennen naar de halte dus.
                 </span>
               )}
               {isCanceled && (
