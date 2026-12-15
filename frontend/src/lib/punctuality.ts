@@ -277,13 +277,13 @@ export function getVerdict(onTimePct: number | null, totalEvaluated: number): Ve
   }
   if (onTimePct >= 60) {
     return {
-      label: 'Neem een jas mee',
-      subtitle: 'Kans op een koud kwartiertje bij de halte is serieus aanwezig.',
+      label: 'Reken er maar niet op',
+      subtitle: 'Kans dat je je overstap mist is serieus aanwezig.',
       tone: 'warn',
     };
   }
   return {
-    label: 'Loop maar vast',
+    label: 'Loop maar naar huis',
     subtitle: 'De dienstregeling is vandaag vooral een vrijblijvende suggestie.',
     tone: 'bad',
   };

@@ -279,7 +279,7 @@ describe('getVerdict thresholds', () => {
     expect(getVerdict(75, 10).label).toBe('Kan ermee door');
     expect(getVerdict(74.9, 10).label).toBe('Reken er maar niet op');
     expect(getVerdict(60, 10).label).toBe('Reken er maar niet op');
-    expect(getVerdict(59.9, 10).label).toBe('Loop maar alvast');
+    expect(getVerdict(59.9, 10).label).toBe('Loop maar naar huis');
     expect(getVerdict(null, 0).label).toBe('Nog geen metingen');
   });
 });
