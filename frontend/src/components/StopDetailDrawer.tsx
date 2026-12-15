@@ -13,6 +13,7 @@ import { DelayPill, StatusBadge } from './StatusBadge';
 interface StopDetailDrawerProps {
   date: string | null;
   initialTripId: string | null;
+  preloadedDetail?: DayDetailResponse | null;
   onClose: () => void;
 }
 
@@ -29,6 +30,7 @@ function getTripDetailCategory(trip: TripDetail) {
 export function StopDetailDrawer({
   date,
   initialTripId,
+  preloadedDetail,
   onClose,
 }: StopDetailDrawerProps) {
   const [data, setData] = useState<DayDetailResponse | null>(null);
@@ -36,12 +38,26 @@ export function StopDetailDrawer({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const hasMatchingPreload = Boolean(date && preloadedDetail && preloadedDetail.date === date);
+
   useEffect(() => {
     setSelectedTripId(initialTripId);
   }, [initialTripId, date]);
 
   useEffect(() => {
     if (!date) return;
+
+    if (preloadedDetail && preloadedDetail.date === date) {
+      setData(preloadedDetail);
+      setLoading(false);
+      setError(null);
+      setSelectedTripId((prev) => {
+        if (prev && preloadedDetail.trips.some((t) => t.trip_id === prev)) return prev;
+        return preloadedDetail.trips[0]?.trip_id ?? null;
+      });
+      return;
+    }
+
     const controller = new AbortController();
     setLoading(true);
     setError(null);
@@ -64,7 +80,7 @@ export function StopDetailDrawer({
       });
 
     return () => controller.abort();
-  }, [date]);
+  }, [date, preloadedDetail]);
 
   useEffect(() => {
     if (!date) return;
@@ -77,8 +93,12 @@ export function StopDetailDrawer({
 
   if (!date) return null;
 
-  const sortedTrips = data
-    ? [...data.trips].sort((a, b) => a.scheduled_start.localeCompare(b.scheduled_start))
+  const effectiveData = hasMatchingPreload ? preloadedDetail! : data;
+  const effectiveLoading = hasMatchingPreload ? false : loading;
+  const effectiveError = hasMatchingPreload ? null : error;
+
+  const sortedTrips = effectiveData
+    ? [...effectiveData.trips].sort((a, b) => a.scheduled_start.localeCompare(b.scheduled_start))
     : [];
   const activeTrip =
     sortedTrips.find((t) => t.trip_id === selectedTripId) ?? sortedTrips[0] ?? null;
@@ -114,7 +134,7 @@ export function StopDetailDrawer({
 
         {/* Body */}
         <div className="flex-1 overflow-y-auto p-5 space-y-5">
-          {loading && (
+          {effectiveLoading && (
             <div className="space-y-3 py-8 text-center">
               <div className="mx-auto h-8 w-8 animate-spin rounded-full border-4 border-slate-300 border-t-slate-950" />
               <p className="font-mono text-xs font-bold text-slate-600">
@@ -123,19 +143,19 @@ export function StopDetailDrawer({
             </div>
           )}
 
-          {error && (
+          {effectiveError && (
             <div className="rounded-xl border-2 border-red-700 bg-red-50 p-4 text-sm font-bold text-red-900">
-              {error}
+              {effectiveError}
             </div>
           )}
 
-          {!loading && !error && sortedTrips.length === 0 && (
+          {!effectiveLoading && !effectiveError && sortedTrips.length === 0 && (
             <div className="rounded-xl border-2 border-slate-300 bg-white p-6 text-center text-sm text-slate-600">
               Geen gedetailleerde ritten beschikbaar voor deze dag.
             </div>
           )}
 
-          {!loading && !error && sortedTrips.length > 0 && (
+          {!effectiveLoading && !effectiveError && sortedTrips.length > 0 && (
             <>
               {/* Trip Selector */}
               <div>

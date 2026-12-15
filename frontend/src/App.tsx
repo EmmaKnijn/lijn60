@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { DaySummary } from './types/api';
-import { fetchDays } from './lib/api';
+import type { DayDetailResponse, DaySummary } from './types/api';
+import { fetchDayDetail, fetchDays } from './lib/api';
 import type { PeriodMode } from './lib/dates';
 import {
   getPeriodRange,
@@ -25,6 +25,8 @@ export function App() {
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
+  const [activeDayDetail, setActiveDayDetail] = useState<DayDetailResponse | null>(null);
+  const [activeDayDetailLoading, setActiveDayDetailLoading] = useState<boolean>(false);
 
   const [drawerState, setDrawerState] = useState<{
     date: string | null;
@@ -63,6 +65,34 @@ export function App() {
     if (mode !== 'day') return undefined;
     return days.find((d) => d.date === anchorDate);
   }, [days, mode, anchorDate]);
+
+  const activeDayDate = activeDay?.date ?? null;
+
+  useEffect(() => {
+    if (mode !== 'day' || !activeDayDate) {
+      setActiveDayDetail(null);
+      setActiveDayDetailLoading(false);
+      return;
+    }
+
+    const controller = new AbortController();
+    setActiveDayDetail(null);
+    setActiveDayDetailLoading(true);
+
+    fetchDayDetail(activeDayDate, controller.signal)
+      .then((res) => {
+        setActiveDayDetail(res);
+      })
+      .catch((err: unknown) => {
+        if ((err as Error).name === 'AbortError') return;
+        setActiveDayDetail(null);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setActiveDayDetailLoading(false);
+      });
+
+    return () => controller.abort();
+  }, [mode, activeDayDate, reloadNonce]);
 
   const handlePrev = useCallback(() => {
     setAnchorDate((prev) => shiftAnchorDate(mode, prev, -1));
@@ -142,6 +172,8 @@ export function App() {
               <DayView
                 date={anchorDate}
                 day={activeDay}
+                dayDetail={activeDayDetail?.date === anchorDate ? activeDayDetail : null}
+                detailLoading={activeDayDetailLoading}
                 onInspectTrip={handleInspectTrip}
               />
             ) : (
@@ -175,6 +207,11 @@ export function App() {
       <StopDetailDrawer
         date={drawerState.date}
         initialTripId={drawerState.tripId}
+        preloadedDetail={
+          drawerState.date && activeDayDetail?.date === drawerState.date
+            ? activeDayDetail
+            : null
+        }
         onClose={handleCloseDrawer}
       />
     </div>

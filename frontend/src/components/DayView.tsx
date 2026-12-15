@@ -1,19 +1,21 @@
 import { useMemo } from 'react';
-import type { DaySummary } from '../types/api';
+import type { DayDetailResponse, DaySummary, TripDetail } from '../types/api';
 import type { ClassifiedTrip } from '../lib/punctuality';
 import {
   classifyTrip,
   formatDelay,
   formatTimeHM,
   getDirectionLabel,
-  KEY_STOP_LABELS,
-  KEY_STOP_ORDER,
+  getWorstStopDelay,
 } from '../lib/punctuality';
+import { RouteSparkline } from './RouteSparkline';
 import { DelayPill, StatusBadge } from './StatusBadge';
 
 interface DayViewProps {
   date: string;
   day: DaySummary | undefined;
+  dayDetail?: DayDetailResponse | null;
+  detailLoading?: boolean;
   onInspectTrip: (date: string, tripId: string) => void;
 }
 
@@ -45,13 +47,29 @@ function getTimelineBarHeight(c: ClassifiedTrip): number {
   return Math.round(28 + (clamped / 600) * 72);
 }
 
-export function DayView({ date, day, onInspectTrip }: DayViewProps) {
+export function DayView({
+  date,
+  day,
+  dayDetail,
+  detailLoading = false,
+  onInspectTrip,
+}: DayViewProps) {
   const classifiedTrips = useMemo(() => {
     if (!day) return [];
     return [...day.trips]
       .sort((a, b) => a.scheduled_start.localeCompare(b.scheduled_start))
       .map(classifyTrip);
   }, [day]);
+
+  const detailByTripId = useMemo(() => {
+    const map = new Map<string, TripDetail>();
+    if (dayDetail?.trips) {
+      for (const t of dayDetail.trips) {
+        map.set(t.trip_id, t);
+      }
+    }
+    return map;
+  }, [dayDetail]);
 
   if (!day || classifiedTrips.length === 0) {
     return (
@@ -149,7 +167,7 @@ export function DayView({ date, day, onInspectTrip }: DayViewProps) {
       >
         <div className="flex items-center justify-between border-b-2 border-slate-950 bg-stone-50 px-4 py-3 sm:px-5">
           <h2 className="text-base font-black uppercase tracking-tight text-slate-950">
-            Alle ritten &amp; kernhaltes
+            Alle ritten &amp; lijnverloop
           </h2>
           <button
             type="button"
@@ -168,17 +186,23 @@ export function DayView({ date, day, onInspectTrip }: DayViewProps) {
                 <th className="px-4 py-2.5">Vertrek</th>
                 <th className="px-4 py-2.5">Richting</th>
                 <th className="px-4 py-2.5">Status</th>
-                {KEY_STOP_ORDER.map((key) => (
-                  <th key={key} className="px-3 py-2.5 text-right">
-                    {KEY_STOP_LABELS[key]}
-                  </th>
-                ))}
+                <th className="px-3 py-2.5 min-w-[210px] w-[240px]">Verloop over de lijn</th>
+                <th className="px-3 py-2.5 text-right">Piekafwijking</th>
                 <th className="px-4 py-2.5 text-right">Haltes</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200">
               {classifiedTrips.map((c) => {
                 const { trip } = c;
+                const detailTrip = detailByTripId.get(trip.trip_id);
+                const worstStop =
+                  c.worstStop ?? (detailTrip ? getWorstStopDelay(detailTrip.stops) : null);
+                const peakDelayS = c.maxDelayS ?? worstStop?.delay_s ?? null;
+                const showPeak =
+                  c.category !== 'canceled' &&
+                  c.category !== 'scheduled' &&
+                  c.category !== 'no_data';
+
                 return (
                   <tr
                     key={trip.trip_id}
@@ -191,7 +215,7 @@ export function DayView({ date, day, onInspectTrip }: DayViewProps) {
                           : ''
                     }`}
                   >
-                    <td className="px-4 py-3 font-mono font-black tabular-nums text-slate-950">
+                    <td className="px-4 py-3 font-mono font-black tabular-nums text-slate-950 whitespace-nowrap">
                       {formatTimeHM(trip.scheduled_start)}
                       <span className="ml-1 text-xs font-normal text-slate-400">
                         –{formatTimeHM(trip.scheduled_end)}
@@ -200,30 +224,40 @@ export function DayView({ date, day, onInspectTrip }: DayViewProps) {
                     <td className="px-4 py-3 font-bold text-slate-900">
                       {getDirectionLabel(trip)}
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="px-4 py-3 whitespace-nowrap">
                       <StatusBadge
                         category={c.category}
                         inProgress={trip.status === 'in_progress'}
                       />
                     </td>
-                    {KEY_STOP_ORDER.map((key) => {
-                      const stop = trip.key_stops[key];
-                      const isWorst =
-                        c.worstStopKey === key &&
-                        (c.category === 'late' ||
-                          c.category === 'slight_delay' ||
-                          c.category === 'early');
-                      return (
-                        <td key={key} className="px-3 py-3 text-right">
+                    <td className="px-3 py-2.5 min-w-[210px] w-[240px]">
+                      <RouteSparkline
+                        stops={detailTrip?.stops}
+                        status={trip.status}
+                        loading={detailLoading && !detailTrip}
+                      />
+                    </td>
+                    <td className="px-3 py-2.5 text-right">
+                      {showPeak ? (
+                        <div className="flex flex-col items-end gap-0.5">
                           <DelayPill
-                            delayS={stop?.delay_s ?? null}
-                            skipped={stop?.skipped}
-                            highlight={isWorst}
+                            delayS={peakDelayS}
+                            highlight={c.category !== 'on_time'}
                           />
-                        </td>
-                      );
-                    })}
-                    <td className="px-4 py-3 text-right">
+                          {worstStop?.stop_name && (
+                            <span
+                              title={worstStop.stop_name}
+                              className="text-[11px] text-slate-500 truncate max-w-[180px]"
+                            >
+                              {worstStop.stop_name}
+                            </span>
+                          )}
+                        </div>
+                      ) : (
+                        <span className="font-mono text-xs text-slate-400">—</span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 text-right whitespace-nowrap">
                       <span className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2 py-1 text-xs font-bold text-slate-700 hover:border-slate-950">
                         Details
                         <span aria-hidden="true">→</span>
@@ -240,6 +274,15 @@ export function DayView({ date, day, onInspectTrip }: DayViewProps) {
         <div className="divide-y-2 divide-slate-200 md:hidden">
           {classifiedTrips.map((c) => {
             const { trip } = c;
+            const detailTrip = detailByTripId.get(trip.trip_id);
+            const worstStop =
+              c.worstStop ?? (detailTrip ? getWorstStopDelay(detailTrip.stops) : null);
+            const peakDelayS = c.maxDelayS ?? worstStop?.delay_s ?? null;
+            const showPeak =
+              c.category !== 'canceled' &&
+              c.category !== 'scheduled' &&
+              c.category !== 'no_data';
+
             return (
               <button
                 key={trip.trip_id}
@@ -264,26 +307,35 @@ export function DayView({ date, day, onInspectTrip }: DayViewProps) {
                     compact
                   />
                 </div>
-                <div className="mt-2.5 grid grid-cols-4 gap-1.5">
-                  {KEY_STOP_ORDER.map((key) => {
-                    const stop = trip.key_stops[key];
-                    return (
-                      <div
-                        key={key}
-                        className="rounded border border-slate-200 bg-stone-50 px-1.5 py-1 text-center"
-                      >
-                        <div className="truncate text-[10px] font-bold uppercase text-slate-500">
-                          {KEY_STOP_LABELS[key]}
-                        </div>
-                        <div className="mt-0.5">
-                          <DelayPill
-                            delayS={stop?.delay_s ?? null}
-                            skipped={stop?.skipped}
-                          />
-                        </div>
+                <div className="mt-2.5">
+                  <RouteSparkline
+                    stops={detailTrip?.stops}
+                    status={trip.status}
+                    loading={detailLoading && !detailTrip}
+                    className="w-full"
+                  />
+                </div>
+                <div className="mt-2 flex items-center justify-between gap-2 text-xs">
+                  <div className="min-w-0">
+                    <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                      Piekafwijking
+                    </span>
+                    {showPeak && worstStop?.stop_name && (
+                      <div className="truncate text-[11px] text-slate-600">
+                        {worstStop.stop_name}
                       </div>
-                    );
-                  })}
+                    )}
+                  </div>
+                  <div className="shrink-0">
+                    {showPeak ? (
+                      <DelayPill
+                        delayS={peakDelayS}
+                        highlight={c.category !== 'on_time'}
+                      />
+                    ) : (
+                      <span className="font-mono text-xs text-slate-400">—</span>
+                    )}
+                  </div>
                 </div>
               </button>
             );
