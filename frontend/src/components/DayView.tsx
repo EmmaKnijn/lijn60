@@ -8,7 +8,11 @@ import {
   getDirectionLabel,
   getWorstStopDelay,
 } from '../lib/punctuality';
-import { RouteSparkline } from './RouteSparkline';
+import {
+  computeDaySparklineScale,
+  formatScaleRangeLabel,
+  RouteSparkline,
+} from './RouteSparkline';
 import { DelayPill, StatusBadge } from './StatusBadge';
 
 interface DayViewProps {
@@ -70,6 +74,16 @@ export function DayView({
     }
     return map;
   }, [dayDetail]);
+
+  const sparklineScale = useMemo(
+    () =>
+      computeDaySparklineScale([
+        ...(day?.trips ?? []),
+        ...(dayDetail?.trips ?? []),
+      ]),
+    [day, dayDetail],
+  );
+  const sparklineScaleLabel = formatScaleRangeLabel(sparklineScale);
 
   if (!day || classifiedTrips.length === 0) {
     return (
@@ -186,7 +200,12 @@ export function DayView({
                 <th className="px-4 py-2.5">Vertrek</th>
                 <th className="px-4 py-2.5">Richting</th>
                 <th className="px-4 py-2.5">Status</th>
-                <th className="px-3 py-2.5 min-w-[210px] w-[240px]">Verloop over de lijn</th>
+                <th className="px-3 py-2.5 min-w-[210px] w-[240px]">
+                  <span>Verloop over de lijn</span>
+                  <span className="ml-1.5 font-mono text-[10px] font-normal normal-case tracking-normal text-slate-400">
+                    ({sparklineScaleLabel})
+                  </span>
+                </th>
                 <th className="px-3 py-2.5 text-right">Piekafwijking</th>
                 <th className="px-4 py-2.5 text-right">Haltes</th>
               </tr>
@@ -235,6 +254,8 @@ export function DayView({
                         stops={detailTrip?.stops}
                         status={trip.status}
                         loading={detailLoading && !detailTrip}
+                        minDelayS={sparklineScale.minDelayS}
+                        maxDelayS={sparklineScale.maxDelayS}
                       />
                     </td>
                     <td className="px-3 py-2.5 text-right">
@@ -308,10 +329,20 @@ export function DayView({
                   />
                 </div>
                 <div className="mt-2.5">
+                  <div className="mb-1 flex items-center justify-between gap-2">
+                    <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                      Verloop over de lijn
+                    </span>
+                    <span className="font-mono text-[10px] text-slate-400">
+                      {sparklineScaleLabel}
+                    </span>
+                  </div>
                   <RouteSparkline
                     stops={detailTrip?.stops}
                     status={trip.status}
                     loading={detailLoading && !detailTrip}
+                    minDelayS={sparklineScale.minDelayS}
+                    maxDelayS={sparklineScale.maxDelayS}
                     className="w-full"
                   />
                 </div>

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { DayDetailResponse, DaySummary } from './types/api';
 import { fetchDayDetail, fetchDays } from './lib/api';
 import type { PeriodMode } from './lib/dates';
@@ -7,6 +7,7 @@ import {
   getTodayAmsterdam,
   shiftAnchorDate,
 } from './lib/dates';
+import { buildPathForPeriod, parseRouteFromPathname } from './lib/routing';
 import { aggregateDays } from './lib/punctuality';
 import { Header } from './components/Header';
 import { PeriodControls } from './components/PeriodControls';
@@ -19,8 +20,13 @@ import { EmptyState, ErrorBanner, LoadingSkeleton } from './components/EmptyStat
 
 export function App() {
   const todayStr = useMemo(() => getTodayAmsterdam(), []);
-  const [mode, setMode] = useState<PeriodMode>('day');
-  const [anchorDate, setAnchorDate] = useState<string>(todayStr);
+  const [initialRoute] = useState(() =>
+    parseRouteFromPathname(window.location.pathname, todayStr),
+  );
+  const [mode, setMode] = useState<PeriodMode>(initialRoute.mode);
+  const [anchorDate, setAnchorDate] = useState<string>(initialRoute.anchorDate);
+  const isInitialMountRef = useRef(true);
+  const lastPoppedRouteRef = useRef<{ mode: PeriodMode; anchorDate: string } | null>(null);
   const [days, setDays] = useState<DaySummary[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
@@ -34,6 +40,54 @@ export function App() {
   }>({ date: null, tripId: null });
 
   const range = useMemo(() => getPeriodRange(mode, anchorDate), [mode, anchorDate]);
+  const shareTitle = `Lijn 60 · ${range.label}`;
+  const shareUrl = useMemo(() => {
+    const path = buildPathForPeriod(mode, anchorDate);
+    if (typeof window === 'undefined') return path;
+    return `${window.location.origin}${path}`;
+  }, [mode, anchorDate]);
+
+  useEffect(() => {
+    document.title = shareTitle;
+  }, [shareTitle]);
+
+  useEffect(() => {
+    const targetPath = buildPathForPeriod(mode, anchorDate);
+
+    if (isInitialMountRef.current) {
+      isInitialMountRef.current = false;
+      if (window.location.pathname !== targetPath) {
+        window.history.replaceState(null, '', targetPath);
+      }
+      return;
+    }
+
+    if (
+      lastPoppedRouteRef.current &&
+      lastPoppedRouteRef.current.mode === mode &&
+      lastPoppedRouteRef.current.anchorDate === anchorDate
+    ) {
+      lastPoppedRouteRef.current = null;
+      return;
+    }
+    lastPoppedRouteRef.current = null;
+
+    if (window.location.pathname !== targetPath) {
+      window.history.pushState(null, '', targetPath);
+    }
+  }, [mode, anchorDate]);
+
+  useEffect(() => {
+    const handlePopState = () => {
+      const parsed = parseRouteFromPathname(window.location.pathname, todayStr);
+      lastPoppedRouteRef.current = { mode: parsed.mode, anchorDate: parsed.anchorDate };
+      setMode(parsed.mode);
+      setAnchorDate(parsed.anchorDate);
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, [todayStr]);
 
   const isCurrentPeriod = useMemo(() => {
     return todayStr >= range.from && todayStr <= range.to;
@@ -142,6 +196,8 @@ export function App() {
           onPrev={handlePrev}
           onNext={handleNext}
           onToday={handleToday}
+          shareUrl={shareUrl}
+          shareTitle={shareTitle}
         />
 
         {error && (

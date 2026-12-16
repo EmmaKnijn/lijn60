@@ -1,10 +1,24 @@
 import { describe, expect, it } from 'vitest';
+import type { StopDelay } from '../types/api';
 import {
+  computeDaySparklineScale,
   delayToY,
+  formatScaleRangeLabel,
   getSegmentColor,
   SPARKLINE_MAX_DELAY_S,
   SPARKLINE_MIN_DELAY_S,
 } from './RouteSparkline';
+
+function makeStop(delayS: number | null, skipped = false): StopDelay {
+  return {
+    stop_id: 'stop-1',
+    stop_name: 'Test Halte',
+    stop_sequence: 1,
+    scheduled_time: '2026-04-01T08:00:00+02:00',
+    delay_s: delayS,
+    skipped,
+  };
+}
 
 describe('RouteSparkline constants', () => {
   it('uses -180s (-3m) to +360s (+6m) as the vertical scale bounds', () => {
@@ -59,6 +73,124 @@ describe('delayToY', () => {
     expect(delayToY(360, 100, 0)).toBeCloseTo(0, 6);
     expect(delayToY(-180, 100, 0)).toBeCloseTo(100, 6);
     expect(delayToY(90, 100, 0)).toBeCloseTo(50, 6);
+  });
+
+  it('supports custom dynamic minDelayS and maxDelayS bounds', () => {
+    // Custom bounds [-240, +480] => span = 720s, usable = 36 => 20s per pixel
+    expect(delayToY(480, height, padY, -240, 480)).toBeCloseTo(padY, 6);
+    expect(delayToY(-240, height, padY, -240, 480)).toBeCloseTo(
+      height - padY,
+      6,
+    );
+    // 0s: 480s below top => padY + (480/720)*36 = 4 + 24 = 28
+    expect(delayToY(0, height, padY, -240, 480)).toBeCloseTo(28, 6);
+    // +180s: 300s below top => padY + (300/720)*36 = 4 + 15 = 19
+    expect(delayToY(180, height, padY, -240, 480)).toBeCloseTo(19, 6);
+    // Clamping still respects the custom bounds
+    expect(delayToY(600, height, padY, -240, 480)).toBeCloseTo(padY, 6);
+    expect(delayToY(-400, height, padY, -240, 480)).toBeCloseTo(
+      height - padY,
+      6,
+    );
+  });
+});
+
+describe('computeDaySparklineScale', () => {
+  it('returns the default -180..360 scale when trips are empty or within default bounds', () => {
+    expect(computeDaySparklineScale([])).toEqual({
+      minDelayS: -180,
+      maxDelayS: 360,
+    });
+
+    expect(
+      computeDaySparklineScale([
+        {
+          stops: [makeStop(-60), makeStop(0), makeStop(180), makeStop(null)],
+          earliest_stop: makeStop(-120),
+          latest_stop: makeStop(300),
+        },
+      ]),
+    ).toEqual({
+      minDelayS: -180,
+      maxDelayS: 360,
+    });
+  });
+
+  it('expands maxDelayS upward to the next whole minute for delays exceeding +360s', () => {
+    expect(
+      computeDaySparklineScale([
+        { stops: [makeStop(0), makeStop(480)] },
+      ]),
+    ).toEqual({
+      minDelayS: -180,
+      maxDelayS: 480,
+    });
+
+    expect(
+      computeDaySparklineScale([
+        { latest_stop: makeStop(430) },
+      ]),
+    ).toEqual({
+      minDelayS: -180,
+      maxDelayS: 480,
+    });
+  });
+
+  it('expands minDelayS downward to the next whole minute for early delays below -180s', () => {
+    expect(
+      computeDaySparklineScale([
+        { stops: [makeStop(-300), makeStop(0)] },
+      ]),
+    ).toEqual({
+      minDelayS: -300,
+      maxDelayS: 360,
+    });
+
+    expect(
+      computeDaySparklineScale([
+        { earliest_stop: makeStop(-200) },
+      ]),
+    ).toEqual({
+      minDelayS: -240,
+      maxDelayS: 360,
+    });
+  });
+
+  it('expands both minDelayS and maxDelayS simultaneously when both directions exceed defaults', () => {
+    expect(
+      computeDaySparklineScale([
+        { earliest_stop: makeStop(-200), latest_stop: makeStop(300) },
+        { stops: [makeStop(-120), makeStop(430)] },
+      ]),
+    ).toEqual({
+      minDelayS: -240,
+      maxDelayS: 480,
+    });
+  });
+
+  it('ignores skipped stops when computing scale bounds', () => {
+    expect(
+      computeDaySparklineScale([
+        { stops: [makeStop(900, true), makeStop(-600, true), makeStop(60)] },
+      ]),
+    ).toEqual({
+      minDelayS: -180,
+      maxDelayS: 360,
+    });
+  });
+});
+
+describe('formatScaleRangeLabel', () => {
+  it('formats default and expanded scales as whole-minute ranges', () => {
+    expect(formatScaleRangeLabel({ minDelayS: -180, maxDelayS: 360 })).toBe(
+      '-3m .. +6m',
+    );
+    expect(formatScaleRangeLabel({ minDelayS: -240, maxDelayS: 480 })).toBe(
+      '-4m .. +8m',
+    );
+    expect(formatScaleRangeLabel({ minDelayS: -300, maxDelayS: 600 })).toBe(
+      '-5m .. +10m',
+    );
   });
 });
 

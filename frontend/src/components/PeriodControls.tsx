@@ -1,3 +1,4 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PeriodMode, PeriodRange } from '../lib/dates';
 
 interface PeriodControlsProps {
@@ -8,6 +9,8 @@ interface PeriodControlsProps {
   onPrev: () => void;
   onNext: () => void;
   onToday: () => void;
+  shareUrl?: string;
+  shareTitle?: string;
 }
 
 const MODES: { id: PeriodMode; label: string }[] = [
@@ -15,6 +18,35 @@ const MODES: { id: PeriodMode; label: string }[] = [
   { id: 'week', label: 'Week' },
   { id: 'month', label: 'Maand' },
 ];
+
+async function copyTextToClipboard(text: string): Promise<boolean> {
+  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      // Fall through to legacy textarea copy.
+    }
+  }
+
+  if (typeof document === 'undefined') return false;
+  const textarea = document.createElement('textarea');
+  textarea.value = text;
+  textarea.setAttribute('readonly', '');
+  textarea.style.position = 'fixed';
+  textarea.style.opacity = '0';
+  document.body.appendChild(textarea);
+  textarea.select();
+  let ok = false;
+  try {
+    ok = document.execCommand('copy');
+  } catch {
+    ok = false;
+  } finally {
+    document.body.removeChild(textarea);
+  }
+  return ok;
+}
 
 export function PeriodControls({
   mode,
@@ -24,7 +56,59 @@ export function PeriodControls({
   onPrev,
   onNext,
   onToday,
+  shareUrl,
+  shareTitle,
 }: PeriodControlsProps) {
+  const [copied, setCopied] = useState(false);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleShare = useCallback(async () => {
+    if (!shareUrl) return;
+
+    const isTouchPrimary =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(pointer: coarse)').matches;
+
+    if (
+      isTouchPrimary &&
+      typeof navigator !== 'undefined' &&
+      typeof navigator.share === 'function'
+    ) {
+      try {
+        await navigator.share({
+          title: shareTitle ?? 'Lijn 60',
+          url: shareUrl,
+        });
+        return;
+      } catch (err: unknown) {
+        if ((err as { name?: string })?.name === 'AbortError') {
+          return;
+        }
+        // Fall back to clipboard copy on non-abort share error.
+      }
+    }
+
+    const ok = await copyTextToClipboard(shareUrl);
+    if (ok) {
+      setCopied(true);
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+      copyTimerRef.current = window.setTimeout(() => {
+        setCopied(false);
+        copyTimerRef.current = null;
+      }, 2000);
+    }
+  }, [shareTitle, shareUrl]);
   return (
     <section
       aria-label="Periode selecteren"
@@ -111,6 +195,49 @@ export function PeriodControls({
           >
             Vandaag
           </button>
+
+          {shareUrl && (
+            <button
+              type="button"
+              onClick={handleShare}
+              aria-label={copied ? 'Link gekopieerd' : 'Deel link naar deze periode'}
+              className={`cursor-pointer inline-flex h-10 items-center gap-1.5 rounded-lg border-2 border-slate-950 px-3 text-xs font-black uppercase tracking-wider transition active:translate-y-0.5 ${
+                copied
+                  ? 'bg-emerald-400 text-slate-950'
+                  : 'bg-white text-slate-950 hover:bg-amber-200'
+              }`}
+            >
+              {copied ? (
+                <>
+                  <svg
+                    className="h-4 w-4"
+                    viewBox="0 0 20 20"
+                    fill="currentColor"
+                    aria-hidden="true"
+                  >
+                    <path
+                      fillRule="evenodd"
+                      d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z"
+                      clipRule="evenodd"
+                    />
+                  </svg>
+                  <span>Gekopieerd!</span>
+                </>
+              ) : (
+                <>
+                  <svg
+                    className="h-4 w-4"
+                    viewBox="0 0 20 20"
+                    fill="currentColor"
+                    aria-hidden="true"
+                  >
+                    <path d="M15 8a3 3 0 10-2.977-2.63l-4.94 2.47a3 3 0 100 4.319l4.94 2.47a3 3 0 10.895-1.789l-4.94-2.47a3.027 3.027 0 000-.74l4.94-2.47C13.456 7.68 14.19 8 15 8z" />
+                  </svg>
+                  <span>Deel</span>
+                </>
+              )}
+            </button>
+          )}
         </div>
       </div>
     </section>

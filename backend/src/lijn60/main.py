@@ -5,12 +5,20 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import date as date_type
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import HTMLResponse, Response
 
 from .config import Settings
 from .db import Database
 from .models import DayDetailResponse, DaysResponse
+from .og import (
+    PeriodSpec,
+    compute_og_stats,
+    parse_period_spec,
+    render_embed_html,
+    render_og_image,
+)
 from .service import Poller, get_day_detail_response, get_days_response
 
 
@@ -28,6 +36,25 @@ def _validate_iso_date(value: str, field_name: str) -> str:
             detail=f"Invalid {field_name} '{value}': expected YYYY-MM-DD",
         ) from exc
     return value
+
+
+def _parse_period_or_422(mode: str, value: str) -> PeriodSpec:
+    try:
+        return parse_period_spec(mode, value)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+def _derive_public_origin(request: Request) -> str:
+    proto = request.headers.get("x-forwarded-proto", "").split(",")[0].strip()
+    if not proto:
+        proto = request.url.scheme or "https"
+    host = request.headers.get("x-forwarded-host", "").split(",")[0].strip()
+    if not host:
+        host = request.headers.get("host", "").strip()
+    if host:
+        return f"{proto}://{host}"
+    return str(request.base_url).rstrip("/")
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -97,6 +124,34 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 detail=f"No trip data available for date {date}",
             )
         return detail
+
+    @app.get("/og/{mode}/{value}.png")
+    def get_og_image(mode: str, value: str) -> Response:
+        spec = _parse_period_or_422(mode, value)
+        days_resp = get_days_response(
+            db, cfg, date_from=spec.date_from, date_to=spec.date_to
+        )
+        stats = compute_og_stats(days_resp)
+        png_bytes = render_og_image(spec, stats)
+        return Response(
+            content=png_bytes,
+            media_type="image/png",
+            headers={"Cache-Control": "public, max-age=120"},
+        )
+
+    @app.get("/embed/{mode}/{value}", response_class=HTMLResponse)
+    def get_embed_page(mode: str, value: str, request: Request) -> HTMLResponse:
+        spec = _parse_period_or_422(mode, value)
+        days_resp = get_days_response(
+            db, cfg, date_from=spec.date_from, date_to=spec.date_to
+        )
+        stats = compute_og_stats(days_resp)
+        origin = _derive_public_origin(request)
+        html_body = render_embed_html(spec, stats, origin)
+        return HTMLResponse(
+            content=html_body,
+            headers={"Cache-Control": "public, max-age=120"},
+        )
 
     return app
 

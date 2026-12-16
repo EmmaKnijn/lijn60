@@ -13,6 +13,13 @@ export interface RouteSparklineProps {
   status: TripStatus;
   loading?: boolean;
   className?: string;
+  minDelayS?: number;
+  maxDelayS?: number;
+}
+
+export interface SparklineScale {
+  minDelayS: number;
+  maxDelayS: number;
 }
 
 export const SPARKLINE_MIN_DELAY_S = -180;
@@ -42,17 +49,77 @@ function getDelayColor(delayS: number): string {
 }
 
 /**
- * Maps a delay in seconds (clamped to [SPARKLINE_MIN_DELAY_S, SPARKLINE_MAX_DELAY_S])
- * onto [padY, height - padY], where +360s is at padY (top) and -180s is at height - padY (bottom).
+ * Maps a delay in seconds (clamped to [minDelayS, maxDelayS])
+ * onto [padY, height - padY], where maxDelayS is at padY (top) and minDelayS is at height - padY (bottom).
  */
-export function delayToY(delayS: number, height: number, padY: number): number {
-  const clamped = Math.max(
-    SPARKLINE_MIN_DELAY_S,
-    Math.min(SPARKLINE_MAX_DELAY_S, delayS),
-  );
-  const span = SPARKLINE_MAX_DELAY_S - SPARKLINE_MIN_DELAY_S;
-  const ratio = (clamped - SPARKLINE_MIN_DELAY_S) / span;
+export function delayToY(
+  delayS: number,
+  height: number,
+  padY: number,
+  minDelayS: number = SPARKLINE_MIN_DELAY_S,
+  maxDelayS: number = SPARKLINE_MAX_DELAY_S,
+): number {
+  const clamped = Math.max(minDelayS, Math.min(maxDelayS, delayS));
+  const span = maxDelayS - minDelayS;
+  if (span <= 0) return height / 2;
+  const ratio = (clamped - minDelayS) / span;
   return padY + (1 - ratio) * (height - 2 * padY);
+}
+
+/**
+ * Computes a shared Y-axis scale for all sparklines in a day.
+ * Never shrinks below [SPARKLINE_MIN_DELAY_S, SPARKLINE_MAX_DELAY_S] (-3m..+6m),
+ * and expands outward to whole-minute bounds when delays exceed the default window.
+ */
+export function computeDaySparklineScale(
+  trips: Array<{
+    stops?: StopDelay[];
+    earliest_stop?: StopDelay | null;
+    latest_stop?: StopDelay | null;
+  }>,
+): SparklineScale {
+  let minObserved = SPARKLINE_MIN_DELAY_S;
+  let maxObserved = SPARKLINE_MAX_DELAY_S;
+
+  const observe = (stop: StopDelay | null | undefined) => {
+    if (!stop || stop.skipped || stop.delay_s === null) return;
+    if (stop.delay_s < minObserved) minObserved = stop.delay_s;
+    if (stop.delay_s > maxObserved) maxObserved = stop.delay_s;
+  };
+
+  for (const trip of trips) {
+    if (trip.stops) {
+      for (const stop of trip.stops) {
+        observe(stop);
+      }
+    }
+    observe(trip.earliest_stop);
+    observe(trip.latest_stop);
+  }
+
+  const minDelayS =
+    minObserved < SPARKLINE_MIN_DELAY_S
+      ? Math.floor(minObserved / 60) * 60
+      : SPARKLINE_MIN_DELAY_S;
+  const maxDelayS =
+    maxObserved > SPARKLINE_MAX_DELAY_S
+      ? Math.ceil(maxObserved / 60) * 60
+      : SPARKLINE_MAX_DELAY_S;
+
+  return { minDelayS, maxDelayS };
+}
+
+function formatScaleBoundMinutes(delayS: number): string {
+  const mins = Math.round(delayS / 60);
+  if (mins > 0) return `+${mins}m`;
+  return `${mins}m`;
+}
+
+/**
+ * Formats a sparkline scale range for display, e.g. "-3m .. +6m" or "-4m .. +8m".
+ */
+export function formatScaleRangeLabel(scale: SparklineScale): string {
+  return `${formatScaleBoundMinutes(scale.minDelayS)} .. ${formatScaleBoundMinutes(scale.maxDelayS)}`;
 }
 
 /**
@@ -77,6 +144,8 @@ export function RouteSparkline({
   status,
   loading = false,
   className = '',
+  minDelayS = SPARKLINE_MIN_DELAY_S,
+  maxDelayS = SPARKLINE_MAX_DELAY_S,
 }: RouteSparklineProps): JSX.Element {
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
 
@@ -90,9 +159,9 @@ export function RouteSparkline({
     [sortedStops],
   );
 
-  const yOnTimeTop = delayToY(180, SVG_HEIGHT, PAD_Y);
-  const yOnTimeBottom = delayToY(-60, SVG_HEIGHT, PAD_Y);
-  const yZero = delayToY(0, SVG_HEIGHT, PAD_Y);
+  const yOnTimeTop = delayToY(180, SVG_HEIGHT, PAD_Y, minDelayS, maxDelayS);
+  const yOnTimeBottom = delayToY(-60, SVG_HEIGHT, PAD_Y, minDelayS, maxDelayS);
+  const yZero = delayToY(0, SVG_HEIGHT, PAD_Y, minDelayS, maxDelayS);
 
   const points: SparklinePoint[] = useMemo(() => {
     if (sortedStops.length === 0) return [];
@@ -112,7 +181,7 @@ export function RouteSparkline({
         count === 1 ? SVG_WIDTH / 2 : PAD_X + (idx / (count - 1)) * usableW;
       const y =
         stop.delay_s !== null && !stop.skipped
-          ? delayToY(stop.delay_s, SVG_HEIGHT, PAD_Y)
+          ? delayToY(stop.delay_s, SVG_HEIGHT, PAD_Y, minDelayS, maxDelayS)
           : yZero;
       const isWorst =
         worstOutOfWindow !== null &&
@@ -121,12 +190,11 @@ export function RouteSparkline({
       const isClamped =
         stop.delay_s !== null &&
         !stop.skipped &&
-        (stop.delay_s > SPARKLINE_MAX_DELAY_S ||
-          stop.delay_s < SPARKLINE_MIN_DELAY_S);
+        (stop.delay_s > maxDelayS || stop.delay_s < minDelayS);
 
       return { stop, x, y, isWorst, isClamped };
     });
-  }, [sortedStops, yZero]);
+  }, [sortedStops, yZero, minDelayS, maxDelayS]);
 
   if (status === 'canceled') {
     return (
